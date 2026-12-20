@@ -440,6 +440,7 @@ st.markdown("""
 <style>
 @import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap");
 :root{--hf:"Plus Jakarta Sans","Source Sans Pro",sans-serif;--p:#185FA5;--pd:#0C447C;--pl:#E6F1FB;--bg:#FFFDF8;--bg2:#F7F3EA;--tx:#1A1A1A;--tx2:#5E5E5E;--bd:#E8E1D2;}
+[data-testid="stElementContainer"]:has(style){display:none!important;}
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"]{visibility:hidden;height:0;}
 header[data-testid="stHeader"]{background:transparent;}
 .stApp{background:var(--bg);color:var(--tx);}
@@ -534,19 +535,21 @@ def source_html(meta):
 def landing_page():
     # Landing page uses the full screen width and ends right at the footer.
     st.markdown("""<style>
-.block-container,[data-testid="stMainBlockContainer"]{max-width:100%!important;padding:1.25rem 5vw 0!important;}
+.block-container,[data-testid="stMainBlockContainer"]{max-width:100%!important;padding:0.75rem 5vw 0!important;}
+header[data-testid="stHeader"]{display:none!important;}
+.dm-hero h1 a,.dm-hero [data-testid="stHeaderActionElements"]{display:none!important;}
 [data-testid="stMain"],.stMain,section.main{padding-bottom:0!important;}
 .dm-nav{padding:6px 0 16px;}
-.dm-nav{padding:10px 0 20px;}
+.dm-nav{padding:6px 0 16px;}
 .dm-brand{font-size:24px;}
 .dm-logo{width:48px;height:48px;border-radius:13px;}
 .dm-logo svg{width:26px;height:26px;}
 .dm-links a{font-size:17px;margin-left:36px;}
-.dm-hero{padding:9vh 8px 5vh;}
+.dm-hero{padding:4.5vh 8px 4vh;}
 .dm-badge{font-size:14px;padding:6px 14px;}
 .dm-hero h1{max-width:1000px;font-size:clamp(34px,4vw,60px);line-height:1.1;}
 .dm-hero p{max-width:760px;font-size:clamp(17px,1.4vw,21px);}
-.dm-cards{gap:20px;margin-top:5vh;}
+.dm-cards{gap:20px;margin-top:4.5vh;}
 .dm-card{padding:22px 24px;}
 .dm-card .ic{font-size:26px;}
 .dm-card .t{font-size:17px;}
@@ -557,7 +560,7 @@ def landing_page():
 .stButton>button{min-height:50px;}
 .stButton>button p{font-size:17px;}
 .st-key-topics .stButton>button{min-height:40px;}
-.st-key-topics .stButton>button p{font-size:15px;}
+.st-key-topics .stButton>button p,.st-key-topics [data-testid="stPopover"] button p{font-size:15px;}
 .dm-footer{margin-bottom:0;padding-bottom:20px;margin-top:5vh;}
 @media (max-width:640px){.block-container,[data-testid="stMainBlockContainer"]{padding:1rem 1rem 0!important;}.dm-hero{padding:40px 4px 20px;}}
 </style>""", unsafe_allow_html=True)
