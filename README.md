@@ -203,11 +203,11 @@ GROQ_API_KEY   = "your_groq_key"
 
 ### Landing page
 
-<img width="100%" alt="DMRC HR Assistant landing page" src="assets/Home.png">
+<img width="100%" alt="DMRC HR Assistant landing page" src="assets/landing-page.png">
 
 ### Chat page
 
-<img width="100%" alt="DMRC HR Assistant chat page" src="assets/Chat.png">
+<img width="100%" alt="DMRC HR Assistant chat page" src="assets/chat-page.png">
 
 ---
 
