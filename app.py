@@ -463,6 +463,7 @@ header[data-testid="stHeader"]{background:transparent;}
 .dm-label{font-size:13px;color:var(--tx2);margin:26px 0 8px;}
 .dm-about{background:var(--bg2);border:1px solid var(--bd);border-radius:12px;padding:16px 18px;font-size:14.5px;line-height:1.65;color:var(--tx2);margin-top:28px;}
 .dm-footer{text-align:center;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd);padding:16px 0 4px;margin-top:36px;}
+.dm-footer-b{border-top:0;margin-top:0;padding:6px 0 2px;font-size:12.5px;}
 .dm-footer b{color:var(--pd);font-weight:600;}
 @media (max-width:640px){.dm-cards{grid-template-columns:1fr;}.dm-hero h1{font-size:28px;}.dm-links{display:none;}}
 
@@ -640,6 +641,13 @@ def chat_page():
 
     query = st.chat_input("Ask about leave, pay, advances…")
 
+    # Footer pinned below the chat box (falls back to the page bottom if the
+    # bottom container isn't available in this Streamlit version).
+    _bottom = getattr(st, "_bottom", None)
+    if _bottom is not None:
+        with _bottom:
+            st.markdown(f'<div class="dm-footer dm-footer-b">{FOOTER_TEXT}</div>', unsafe_allow_html=True)
+
     if st.session_state.pending and not query:
         query = st.session_state.pending
         st.session_state.pending = None
@@ -675,7 +683,8 @@ def chat_page():
         st.session_state.history.append(("assistant", answer, gemini_err, meta))
         st.rerun()
 
-    footer()
+    if _bottom is None:
+        footer()
 
 if st.session_state.page == "chat":
     chat_page()
