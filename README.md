@@ -287,4 +287,4 @@ GEMINI_API_KEY = "your_gemini_key"
 GROQ_API_KEY   = "your_groq_key"
 ```
 
-Never commit API keys to this repository. Use the **🔧 AI diagnostics** panel in the chat sidebar to check that both keys work.
+Never commit API keys to this repository. The chat sidebar shows `Gemini: True` and `Groq: True` when each key is set.

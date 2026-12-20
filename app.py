@@ -503,6 +503,8 @@ header[data-testid="stHeader"]{background:transparent;}
 .dm-u{display:none;}
 [data-testid="stElementContainer"]:has(.dm-u){display:none;}
 .dm-side-brand{display:flex;align-items:center;gap:10px;font-family:var(--hf);font-weight:700;font-size:16px;margin-bottom:6px;color:var(--tx);}
+.dm-status{font-size:13px;color:var(--tx2);margin-top:12px;line-height:1.8;}
+.dm-status b{color:var(--tx);font-weight:600;}
 .dm-side-label{font-size:13px;color:var(--tx2);margin:14px 0 4px;}
 </style>
 """, unsafe_allow_html=True)
@@ -630,28 +632,10 @@ def chat_page():
         if BM25_SHIM_ACTIVE:
             st.caption("ℹ️ BM25 shim active (rank_bm25 not installed)")
 
-        # Diagnostics — same checks as before, now covering Gemini and Groq.
-        with st.expander("🔧 AI diagnostics"):
-            try:
-                in_secrets = "GEMINI_API_KEY" in st.secrets
-            except Exception:
-                in_secrets = False
-            st.write("**Gemini key in st.secrets:**", in_secrets)
-            st.write("**.env exists:**", _ENV_PATH.exists())
-            st.write("**Gemini key loaded:**", "Yes" if GEMINI_KEY else "❌ No / empty")
-            st.write("**Gemini model:**", GEMINI_MODEL)
-            st.write("**google-genai installed:**", genai_sdk is not None)
-            st.write("**Groq key loaded:**", "Yes" if GROQ_KEY else "❌ No / empty")
-            st.write("**Groq models (in order):**", ", ".join(GROQ_MODELS))
-            st.write("**groq installed:**", Groq is not None)
-            st.write("**Last answer from:**", st.session_state.get("last_provider", "—"))
-            for e in st.session_state.get("last_llm_errors", []):
-                st.caption(e)
-            if st.button("Run test call"):
-                g_ans, g_err = _call_gemini("Say OK")
-                st.success(f"Gemini: {g_ans!r}") if g_ans else st.error(f"Gemini: {g_err}")
-                q_ans, q_err, q_model = _call_groq("Say OK")
-                st.success(f"Groq ({q_model}): {q_ans!r}") if q_ans else st.error(f"Groq: {q_err}")
+        gem_ok  = bool(GEMINI_KEY) and genai_sdk is not None
+        groq_ok = bool(GROQ_KEY) and Groq is not None
+        st.markdown(f'<div class="dm-status">Gemini: <b>{gem_ok}</b><br>Groq: <b>{groq_ok}</b></div>',
+                    unsafe_allow_html=True)
 
     st.markdown('<div class="dm-chathead"><span class="t">HR Assistant</span>'
                 '<span class="dm-online">Online</span></div>', unsafe_allow_html=True)
