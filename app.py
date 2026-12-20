@@ -531,13 +531,29 @@ def source_html(meta):
 def landing_page():
     # Landing page uses the full screen width and ends right at the footer.
     st.markdown("""<style>
-.block-container,[data-testid="stMainBlockContainer"]{max-width:1240px!important;padding:1.5rem 2.5rem 0!important;}
+.block-container,[data-testid="stMainBlockContainer"]{max-width:100%!important;padding:1.25rem 5vw 0!important;}
 [data-testid="stMain"],.stMain,section.main{padding-bottom:0!important;}
-.dm-hero{padding:56px 8px 24px;}
-.dm-hero h1{max-width:820px;font-size:44px;}
-.dm-hero p{max-width:640px;font-size:18px;}
-.dm-footer{margin-bottom:0;padding-bottom:20px;}
-@media (max-width:640px){.block-container,[data-testid="stMainBlockContainer"]{padding:1rem 1rem 0!important;}.dm-hero h1{font-size:28px;}}
+.dm-nav{padding:6px 0 16px;}
+.dm-brand{font-size:19px;}
+.dm-links a{font-size:15px;margin-left:28px;}
+.dm-hero{padding:9vh 8px 5vh;}
+.dm-badge{font-size:14px;padding:6px 14px;}
+.dm-hero h1{max-width:1000px;font-size:clamp(34px,4vw,60px);line-height:1.1;}
+.dm-hero p{max-width:760px;font-size:clamp(17px,1.4vw,21px);}
+.dm-cards{gap:20px;margin-top:5vh;}
+.dm-card{padding:22px 24px;}
+.dm-card .ic{font-size:26px;}
+.dm-card .t{font-size:17px;}
+.dm-card .s{font-size:15px;}
+.dm-label{font-size:14px;margin-top:4vh;}
+.st-key-topics .stButton>button,.st-key-topics [data-testid="stPopover"] button{font-size:15px;padding:4px 18px;min-height:40px;}
+.dm-about{font-size:16px;padding:20px 24px;}
+.stButton>button{min-height:50px;}
+.stButton>button p{font-size:17px;}
+.st-key-topics .stButton>button{min-height:40px;}
+.st-key-topics .stButton>button p{font-size:15px;}
+.dm-footer{margin-bottom:0;padding-bottom:20px;margin-top:5vh;}
+@media (max-width:640px){.block-container,[data-testid="stMainBlockContainer"]{padding:1rem 1rem 0!important;}.dm-hero{padding:40px 4px 20px;}}
 </style>""", unsafe_allow_html=True)
     st.markdown("""
 <div class="dm-nav">
@@ -551,7 +567,7 @@ def landing_page():
 </div>
 """, unsafe_allow_html=True)
 
-    _, c1, c2, _ = st.columns([1.2, 1, 1, 1.2])
+    _, c1, c2, _ = st.columns([1.6, 1, 1, 1.6])
     c1.button("Start chatting  →", type="primary", use_container_width=True,
               on_click=go_chat, key="start")
     c2.button("See sample questions", use_container_width=True,
