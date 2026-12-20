@@ -277,6 +277,39 @@ def ask_gemini(query, results):
     return "Could not generate answer.", err
 
 # ── Loaders ───────────────────────────────────────────────────────────────────
+def _upgrade_st_modules(model):
+    """
+    chatbot_model.pkl was pickled with an older sentence-transformers. Newer
+    versions added settings to some modules (e.g. Normalize.module_input_name)
+    that an unpickled old object doesn't have. Fill any missing setting with
+    the default the new version would use, so encode() works again.
+    """
+    import inspect
+    try:
+        mods = list(model.modules())
+    except Exception:
+        return
+    for mod in mods:
+        keys = getattr(type(mod), "config_keys", None) or []
+        if not keys:
+            continue
+        try:
+            params = inspect.signature(type(mod).__init__).parameters
+        except (TypeError, ValueError):
+            continue
+        for key in keys:
+            if key in mod.__dict__ or key not in params:
+                continue
+            default = params[key].default
+            if default is inspect.Parameter.empty:
+                continue
+            if default is None and key.endswith("output_name"):
+                default = getattr(mod, key.replace("output_name", "input_name"), None)
+            try:
+                setattr(mod, key, default)
+            except Exception:
+                pass
+
 @st.cache_resource(show_spinner=False)
 def load_data():
     for filename, file_id in DRIVE_FILES.items():
@@ -319,6 +352,7 @@ def load_data():
             loaded["st"].to("cpu")  # model may still remember the GPU it was saved on
         except Exception:
             pass
+        _upgrade_st_modules(loaded["st"])
         return loaded
     except Exception as e:
         st.error(f"Load error: {e}")
