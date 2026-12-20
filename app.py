@@ -288,21 +288,45 @@ def load_data():
         st.error(f"Missing files: {missing}\nPlace them next to app.py or add their Drive IDs to DRIVE_FILES.")
         st.stop()
 
-    import torch
-    _orig = torch.load
-    torch.load = lambda *a, **kw: _orig(*a, **{**kw, "map_location": "cpu"})
+    # The model was saved on a GPU; Streamlit Cloud is CPU-only. Force every
+    # torch load path (including the one pickle uses inside joblib) onto the CPU.
+    import io, torch, torch.serialization, torch.storage
+    _orig     = torch.serialization.load
+    _orig_lfb = getattr(torch.storage, "_load_from_bytes", None)
+    def _cpu_load(*a, **kw):
+        kw["map_location"] = "cpu"
+        kw.setdefault("weights_only", False)
+        return _orig(*a, **kw)
+    torch.load = torch.serialization.load = _cpu_load
+    def _cpu_load_from_bytes(b):
+        # Newer torch calls _legacy_load directly here (not torch.load),
+        # so map_location has to be passed at this level too.
+        legacy = getattr(torch.serialization, "_legacy_load", None)
+        if legacy is not None:
+            import pickle
+            return legacy(io.BytesIO(b), "cpu", pickle, encoding="utf-8")
+        return _cpu_load(io.BytesIO(b))
+    if _orig_lfb is not None:
+        torch.storage._load_from_bytes = _cpu_load_from_bytes
     try:
-        return {
+        loaded = {
             "st":    joblib.load("chatbot_model.pkl"),
             "tfidf": joblib.load("chatbot_tfidf.pkl"),
             "w2v":   joblib.load("chatbot_w2v.pkl"),
             "data":  joblib.load("chatbot_data.pkl"),
         }
+        try:
+            loaded["st"].to("cpu")  # model may still remember the GPU it was saved on
+        except Exception:
+            pass
+        return loaded
     except Exception as e:
         st.error(f"Load error: {e}")
         st.stop()
     finally:
-        torch.load = _orig
+        torch.load = torch.serialization.load = _orig
+        if _orig_lfb is not None:
+            torch.storage._load_from_bytes = _orig_lfb
 
 @st.cache_resource(show_spinner=False)
 def load_ce():
