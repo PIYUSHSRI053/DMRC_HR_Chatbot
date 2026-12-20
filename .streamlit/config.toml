@@ -1,0 +1,6 @@
+[theme]
+base = "light"
+primaryColor = "#185FA5"
+backgroundColor = "#FFFDF8"
+secondaryBackgroundColor = "#F7F3EA"
+textColor = "#1A1A1A"

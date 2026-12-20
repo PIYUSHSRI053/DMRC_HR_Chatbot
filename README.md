@@ -274,3 +274,17 @@ https://github.com/PIYUSHSRI053
 # ⭐ If you like this project
 
 Please consider giving it a **Star ⭐** on GitHub.
+
+---
+
+## 🔑 API keys
+
+The app uses **Google Gemini** first and automatically falls back to **Groq** if Gemini fails.
+Add both keys to **Streamlit Cloud → App settings → Secrets** (or to a local `.env` file):
+
+```toml
+GEMINI_API_KEY = "your_gemini_key"
+GROQ_API_KEY   = "your_groq_key"
+```
+
+Never commit API keys to this repository. Use the **🔧 AI diagnostics** panel in the chat sidebar to check that both keys work.

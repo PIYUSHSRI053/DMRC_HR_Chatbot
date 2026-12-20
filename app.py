@@ -51,6 +51,11 @@ except ImportError:
     mod=types.ModuleType("rank_bm25"); mod.BM25Okapi=BM25Okapi; sys.modules["rank_bm25"]=mod
 
 try:
+    from groq import Groq
+except ImportError:
+    Groq = None
+
+try:
     import gdown
 except ImportError:
     gdown = None
@@ -76,6 +81,16 @@ GEMINI_KEY   = _get_secret("GEMINI_API_KEY", "")
 # gemini-3.5-flash is the current fast model as of mid-2026. Override via
 # Streamlit secrets / .env if you need a different tier.
 GEMINI_MODEL = _get_secret("GEMINI_MODEL", "gemini-2.5-flash")
+
+# Groq is the automatic backup when Gemini fails. Models are tried in order,
+# best first; set GROQ_MODEL in secrets to put your own choice at the front.
+GROQ_KEY    = _get_secret("GROQ_API_KEY", "")
+GROQ_MODELS = [m for m in dict.fromkeys([
+    _get_secret("GROQ_MODEL", ""),
+    "openai/gpt-oss-120b",
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+]) if m]
 
 # All 4 required files — chatbot_model.pkl downloaded from Drive if missing
 REQUIRED = [
@@ -176,18 +191,63 @@ def _gemini_client():
     except Exception as e:
         return None, f"Failed to create Gemini client: {e}"
 
+def _groq_client():
+    """Lazily build a Groq client. Returns (client, error_message)."""
+    if Groq is None:
+        return None, "groq package is not installed (add `groq` to requirements.txt)."
+    if not GROQ_KEY:
+        return None, "GROQ_API_KEY is empty (set it in Streamlit Secrets or .env)."
+    try:
+        return Groq(api_key=GROQ_KEY), None
+    except Exception as e:
+        return None, f"Failed to create Groq client: {e}"
+
+def _call_gemini(prompt):
+    """Returns (text, error). text is '' when Gemini could not answer."""
+    client, err = _gemini_client()
+    if client is None:
+        return "", err
+    try:
+        response = client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
+        ans = (getattr(response, "text", "") or "").strip()
+        if ans:
+            return ans, None
+        finish_reason = None
+        try:
+            finish_reason = response.candidates[0].finish_reason
+        except Exception:
+            pass
+        return "", f"Gemini returned an empty response (finish_reason={finish_reason})."
+    except Exception as e:
+        return "", f"Gemini error [{type(e).__name__}]: {e}"
+
+def _call_groq(prompt):
+    """Tries each Groq model in GROQ_MODELS, best first. Returns (text, error, model)."""
+    client, err = _groq_client()
+    if client is None:
+        return "", err, None
+    last_err = None
+    for model in GROQ_MODELS:
+        try:
+            resp = client.chat.completions.create(
+                model=model,
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.2,
+            )
+            ans = (resp.choices[0].message.content or "").strip()
+            if ans:
+                return ans, None, model
+            last_err = f"Groq ({model}) returned an empty response."
+        except Exception as e:
+            last_err = f"Groq error [{type(e).__name__}] on {model}: {e}"
+    return "", last_err, None
+
 def ask_gemini(query, results):
     """
     Returns (answer_text, error_text_or_None).
-    error_text is shown to the user AND kept so st.rerun() doesn't hide it.
+    Tries Gemini first; if it fails, Groq answers automatically.
+    An error is only shown when both providers fail.
     """
-    client, err = _gemini_client()
-    if client is None:
-        if not results:
-            return "No Gemini API key configured.", err
-        fallback = "\n\n".join(f"**Chapter {ch}**: {c[:300]}..." for c, ch, _ in results[:2])
-        return fallback, err
-
     prompt = (
         f"You are the DMRC HR assistant. Answer using HR manual excerpts below.\n\n"
         f"Question:\n{query}\n\nHR manual excerpts:\n{build_context(results)}"
@@ -195,28 +255,25 @@ def ask_gemini(query, results):
         f"You are the DMRC HR assistant. Answer clearly.\n\nQuestion:\n{query}"
     )
 
-    try:
-        response = client.models.generate_content(
-            model=GEMINI_MODEL,
-            contents=prompt,
-        )
-        ans = (getattr(response, "text", "") or "").strip()
-        if ans:
-            return ans, None
+    ans, gem_err = _call_gemini(prompt)
+    if ans:
+        st.session_state["last_provider"] = f"Gemini ({GEMINI_MODEL})"
+        st.session_state["last_llm_errors"] = []
+        return ans, None
 
-        # No exception, but also no text — surface *why* instead of guessing.
-        finish_reason = None
-        try:
-            finish_reason = response.candidates[0].finish_reason
-        except Exception:
-            pass
-        err = f"Gemini returned an empty response (finish_reason={finish_reason})."
-    except Exception as e:
-        err = f"Gemini error [{type(e).__name__}]: {e}"
+    ans, groq_err, groq_model = _call_groq(prompt)
+    st.session_state["last_llm_errors"] = [e for e in (gem_err, groq_err) if e]
+    if ans:
+        st.session_state["last_provider"] = f"Groq ({groq_model}) — Gemini fallback"
+        return ans, None
 
+    st.session_state["last_provider"] = "None (both failed)"
+    err = "The AI service is unavailable right now, showing the closest manual excerpts instead."
     if results:
         fallback = "\n\n".join(f"**Chapter {ch}**: {c[:300]}..." for c, ch, _ in results[:2])
         return fallback, err
+    if not GEMINI_KEY and not GROQ_KEY:
+        return "No AI API key configured.", err
     return "Could not generate answer.", err
 
 # ── Loaders ───────────────────────────────────────────────────────────────────
@@ -294,101 +351,275 @@ def search(query, m, k=4, ce=None):
     chaps     = list(dict.fromkeys(c[1] for c in cands))[:3] if use_pdf else None
     return answer, score, chaps, cands, gemini_err
 
+
 # ── UI ────────────────────────────────────────────────────────────────────────
-st.set_page_config(page_title="DMRC HR Chatbot", page_icon="🚇", layout="centered")
+st.set_page_config(page_title="DMRC HR Assistant", page_icon="🚇", layout="centered")
 
-models = load_data()
-ce     = load_ce()
+FOOTER_TEXT = "Developed by <b>Piyush Srivastava</b> — Summer Internship Project, Delhi Metro Rail Corporation"
 
-with st.sidebar:
-    st.title("🚇 DMRC HR Bot")
-    st.markdown("---")
-    st.markdown("**Sample Questions**")
-    st.caption("Click to ask instantly")
-    for q in QUESTIONS:
-        if st.button(q, key=f"sq_{q}"):
-            st.session_state["pending"] = q
-    st.markdown("---")
-    if st.button("🗑 Clear chat"):
-        st.session_state.history = []; st.rerun()
-    if BM25_SHIM_ACTIVE:
-        st.caption("ℹ️ BM25 shim active (rank_bm25 not installed)")
+# Topic chips on the landing page → the question they ask
+TOPICS = [
+    ("Leave rules",            "How many days of casual leave does an employee get?"),
+    ("Pay & allowances",       "What allowances are paid to employees?"),
+    ("TA/DA",                  "Rules for travelling allowance on tour"),
+    ("Medical",                "Medical attendance rules for retired employees"),
+    ("House building advance", "What is the House Building Advance limit?"),
+    ("LTC",                    "Leave Travel Concession entitlement"),
+]
+MORE_TOPICS = [
+    ("Conduct rules",            "Conduct rules for employees"),
+    ("Discipline",               "Disciplinary action procedure"),
+    ("Recruitment",              "Recruitment process in DMRC"),
+    ("Appointment",              "Appointment and confirmation rules"),
+    ("Vehicle advance",          "Vehicle advance eligibility"),
+    ("Multi-purpose advance",    "Multi purpose advance amount"),
+    ("Housing allotment",        "Housing allotment rules"),
+    ("Staff welfare",            "Staff welfare fund usage"),
+    ("Post retirement",          "Post retirement contractual engagement"),
+]
 
-    # Diagnostics — shows immediately whether the key/SDK/model setup is sane,
-    # without needing to send a chat message first.
-    with st.expander("🔧 Gemini diagnostics"):
-        try:
-            in_secrets = "GEMINI_API_KEY" in st.secrets
-        except Exception:
-            in_secrets = False
-        st.write("**Found in st.secrets:**", in_secrets)
-        st.write("**.env path checked (local dev only):**", str(_ENV_PATH))
-        st.write("**.env exists:**", _ENV_PATH.exists())
-        st.write("**API key loaded:**", "Yes" if GEMINI_KEY else "❌ No / empty")
-        st.write("**Model:**", GEMINI_MODEL)
-        st.write("**google-genai installed:**", genai_sdk is not None)
-        if st.button("Run test call"):
-            client, err = _gemini_client()
+st.markdown("""
+<style>
+:root{--p:#185FA5;--pd:#0C447C;--pl:#E6F1FB;--bg:#FFFDF8;--bg2:#F7F3EA;--tx:#1A1A1A;--tx2:#5E5E5E;--bd:#E8E1D2;}
+#MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"]{visibility:hidden;height:0;}
+header[data-testid="stHeader"]{background:transparent;}
+.stApp{background:var(--bg);color:var(--tx);}
+[data-testid="stSidebar"]{background:var(--bg2);border-right:1px solid var(--bd);}
+.block-container{padding-top:1.5rem;max-width:860px;}
+
+/* landing */
+.dm-nav{display:flex;align-items:center;justify-content:space-between;padding:4px 0 14px;border-bottom:1px solid var(--bd);margin-bottom:8px;}
+.dm-brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;color:var(--tx);}
+.dm-logo{width:34px;height:34px;border-radius:9px;background:var(--pl);color:var(--pd);display:flex;align-items:center;justify-content:center;font-size:18px;}
+.dm-links a{color:var(--tx2)!important;text-decoration:none;font-size:14px;margin-left:20px;}
+.dm-links a:hover{color:var(--p)!important;}
+.dm-hero{text-align:center;padding:44px 8px 18px;}
+.dm-badge{display:inline-block;font-size:13px;background:var(--pl);color:var(--pd);padding:5px 12px;border-radius:999px;}
+.dm-hero h1{font-size:38px;line-height:1.2;font-weight:600;color:var(--tx);margin:18px auto 12px;max-width:640px;padding:0;}
+.dm-hero p{font-size:17px;line-height:1.65;color:var(--tx2);max-width:540px;margin:0 auto;}
+.dm-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:30px 0 8px;}
+.dm-card{background:var(--bg2);border:1px solid var(--bd);border-radius:12px;padding:16px 18px;}
+.dm-card .ic{font-size:22px;color:var(--p);}
+.dm-card .t{font-weight:600;font-size:15px;margin-top:6px;color:var(--tx);}
+.dm-card .s{font-size:13.5px;color:var(--tx2);margin-top:2px;}
+.dm-label{font-size:13px;color:var(--tx2);margin:26px 0 8px;}
+.dm-about{background:var(--bg2);border:1px solid var(--bd);border-radius:12px;padding:16px 18px;font-size:14.5px;line-height:1.65;color:var(--tx2);margin-top:28px;}
+.dm-footer{text-align:center;font-size:13px;color:var(--tx2);border-top:1px solid var(--bd);padding:16px 0 4px;margin-top:36px;}
+.dm-footer b{color:var(--pd);font-weight:600;}
+@media (max-width:640px){.dm-cards{grid-template-columns:1fr;}.dm-hero h1{font-size:28px;}.dm-links{display:none;}}
+
+/* buttons */
+.stButton>button,[data-testid="stPopover"] button{border-radius:8px;border:1px solid #CFC8B8;background:#FFFFFF;color:var(--tx);}
+.stButton>button:hover,[data-testid="stPopover"] button:hover{border-color:var(--p);color:var(--p);}
+.stButton>button[kind="primary"]{background:var(--p);border-color:var(--p);color:#fff;}
+.stButton>button[kind="primary"]:hover{background:var(--pd);border-color:var(--pd);color:#fff;}
+.st-key-topics .stButton>button,.st-key-topics [data-testid="stPopover"] button{border-radius:999px;font-size:13px;padding:2px 14px;min-height:34px;border-color:var(--bd);}
+
+/* chat */
+.dm-chathead{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--bd);padding:2px 0 12px;margin-bottom:10px;}
+.dm-chathead .t{font-weight:600;font-size:18px;color:var(--tx);}
+.dm-online{font-size:13px;color:#0F6E56;display:flex;align-items:center;gap:6px;}
+.dm-online:before{content:"";width:8px;height:8px;border-radius:50%;background:#1D9E75;display:inline-block;}
+.dm-empty{text-align:center;color:var(--tx2);padding:48px 10px 24px;font-size:15px;}
+.dm-empty .big{font-size:22px;font-weight:600;color:var(--tx);margin-bottom:6px;}
+[data-testid="stChatMessage"]{background:transparent;padding:4px 0;}
+[data-testid="stChatMessage"]:has(.dm-u){flex-direction:row-reverse!important;justify-content:flex-start!important;}
+[data-testid="stChatMessage"]:has(.dm-u) [data-testid="stChatMessageContent"]{background:var(--p);color:#fff;border-radius:16px 16px 4px 16px;padding:10px 14px;max-width:78%;width:fit-content;flex:0 1 auto!important;margin-left:auto!important;margin-right:0!important;}
+[data-testid="stChatMessage"]:has(.dm-u) [data-testid="stChatMessageContent"] p{color:#fff;}
+[data-testid="stChatMessage"]:not(:has(.dm-u)) [data-testid="stChatMessageContent"]{background:var(--bg2);border:1px solid var(--bd);border-radius:16px 16px 16px 4px;padding:12px 16px 18px;}
+[data-testid="stChatMessage"] [data-testid^="stChatMessageAvatar"]{background:var(--pl)!important;color:var(--pd)!important;}
+.dm-src{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12px;}
+.dm-chip{background:var(--pl);color:var(--pd);padding:3px 10px;border-radius:999px;}
+.dm-meta{color:var(--tx2);}
+[data-testid="stChatInput"]{border-radius:12px;}
+[data-testid="stBottom"]>div{background:var(--bg);}
+.st-key-quick .stButton>button{border:none;background:transparent;text-align:left;justify-content:flex-start;padding:5px 8px;font-size:13.5px;min-height:0;}
+.st-key-quick button div,.st-key-quick button p{text-align:left;justify-content:flex-start;width:100%;}
+.st-key-quick .stButton>button:hover{background:var(--pl);color:var(--pd);}
+.dm-u{display:none;}
+[data-testid="stElementContainer"]:has(.dm-u){display:none;}
+.dm-side-brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:16px;margin-bottom:6px;color:var(--tx);}
+.dm-side-label{font-size:13px;color:var(--tx2);margin:14px 0 4px;}
+</style>
+""", unsafe_allow_html=True)
+
+for _k, _v in (("page", "home"), ("history", []), ("pending", None)):
+    if _k not in st.session_state:
+        st.session_state[_k] = _v
+
+def go_chat(question=None):
+    st.session_state.page = "chat"
+    if question:
+        st.session_state.pending = question
+
+def go_home():
+    st.session_state.page = "home"
+
+def footer():
+    st.markdown(f'<div class="dm-footer">{FOOTER_TEXT}</div>', unsafe_allow_html=True)
+
+def source_html(meta):
+    if not meta:
+        return ""
+    parts = [f'<span class="dm-chip">📖 {c}</span>' for c in meta.get("labels", [])]
+    if meta.get("note"):
+        parts.append(f'<span class="dm-meta">{meta["note"]}</span>')
+    if meta.get("elapsed") is not None:
+        parts.append(f'<span class="dm-meta">{meta["elapsed"]}s</span>')
+    return f'<div class="dm-src">{"".join(parts)}</div>'
+
+# ── Landing page ──────────────────────────────────────────────────────────────
+def landing_page():
+    st.markdown("""
+<div class="dm-nav">
+  <div class="dm-brand"><span class="dm-logo">🚇</span>DMRC HR Assistant</div>
+  <div class="dm-links"><a href="#features">Features</a><a href="#topics">Topics</a><a href="#about">About</a></div>
+</div>
+<div class="dm-hero">
+  <span class="dm-badge">Based on HR Compendium 2025</span>
+  <h1>Your HR questions, answered from the official manual</h1>
+  <p>Leave, pay, TA/DA, advances, medical rules and more, with the chapter and page for every answer.</p>
+</div>
+""", unsafe_allow_html=True)
+
+    _, c1, c2, _ = st.columns([1.2, 1, 1, 1.2])
+    c1.button("Start chatting  →", type="primary", use_container_width=True,
+              on_click=go_chat, key="start")
+    c2.button("See sample questions", use_container_width=True,
+              on_click=go_chat, key="samples")
+
+    st.markdown("""
+<div id="features" class="dm-cards">
+  <div class="dm-card"><div class="ic">🔍</div><div class="t">Smart search</div><div class="s">Meaning + keyword search</div></div>
+  <div class="dm-card"><div class="ic">📖</div><div class="t">Cited sources</div><div class="s">Chapter and page shown</div></div>
+  <div class="dm-card"><div class="ic">🛡️</div><div class="t">Always available</div><div class="s">Auto backup AI</div></div>
+</div>
+<div id="topics" class="dm-label">Browse by topic</div>
+""", unsafe_allow_html=True)
+
+    with st.container(key="topics", horizontal=True):
+        for label, q in TOPICS:
+            st.button(label, key=f"tp_{label}", on_click=go_chat, args=(q,))
+        with st.popover(f"+{len(MORE_TOPICS)} more"):
+            for label, q in MORE_TOPICS:
+                st.button(label, key=f"tpm_{label}", on_click=go_chat, args=(q,),
+                          use_container_width=True)
+
+    st.markdown("""
+<div id="about" class="dm-about">
+  <b style="color:#1A1A1A">About</b><br>
+  This assistant searches the DMRC HR Compendium 2025 and answers in plain language.
+  Every answer shows the chapter and page it came from, so you can always check the original rule.
+</div>
+""", unsafe_allow_html=True)
+    footer()
+
+# ── Chat page ─────────────────────────────────────────────────────────────────
+def chat_page():
+    models = load_data()
+    ce     = load_ce()
+    if models is None:
+        st.error("Missing .pkl files. Place all 4 next to app.py and restart."); st.stop()
+
+    with st.sidebar:
+        st.markdown('<div class="dm-side-brand">🚇 DMRC HR</div>', unsafe_allow_html=True)
+        if st.button("＋  New chat", use_container_width=True):
+            st.session_state.history = []; st.rerun()
+        st.markdown('<div class="dm-side-label">Quick questions</div>', unsafe_allow_html=True)
+        with st.container(key="quick"):
+            for q in QUESTIONS:
+                if st.button(q, key=f"sq_{q}", use_container_width=True):
+                    st.session_state["pending"] = q
+        st.markdown("---")
+        st.button("⌂  Back to home", use_container_width=True, on_click=go_home)
+        if BM25_SHIM_ACTIVE:
+            st.caption("ℹ️ BM25 shim active (rank_bm25 not installed)")
+
+        # Diagnostics — same checks as before, now covering Gemini and Groq.
+        with st.expander("🔧 AI diagnostics"):
+            try:
+                in_secrets = "GEMINI_API_KEY" in st.secrets
+            except Exception:
+                in_secrets = False
+            st.write("**Gemini key in st.secrets:**", in_secrets)
+            st.write("**.env exists:**", _ENV_PATH.exists())
+            st.write("**Gemini key loaded:**", "Yes" if GEMINI_KEY else "❌ No / empty")
+            st.write("**Gemini model:**", GEMINI_MODEL)
+            st.write("**google-genai installed:**", genai_sdk is not None)
+            st.write("**Groq key loaded:**", "Yes" if GROQ_KEY else "❌ No / empty")
+            st.write("**Groq models (in order):**", ", ".join(GROQ_MODELS))
+            st.write("**groq installed:**", Groq is not None)
+            st.write("**Last answer from:**", st.session_state.get("last_provider", "—"))
+            for e in st.session_state.get("last_llm_errors", []):
+                st.caption(e)
+            if st.button("Run test call"):
+                g_ans, g_err = _call_gemini("Say OK")
+                st.success(f"Gemini: {g_ans!r}") if g_ans else st.error(f"Gemini: {g_err}")
+                q_ans, q_err, q_model = _call_groq("Say OK")
+                st.success(f"Groq ({q_model}): {q_ans!r}") if q_ans else st.error(f"Groq: {q_err}")
+
+    st.markdown('<div class="dm-chathead"><span class="t">HR Assistant</span>'
+                '<span class="dm-online">Online</span></div>', unsafe_allow_html=True)
+
+    if not st.session_state.history and not st.session_state.pending:
+        st.markdown('<div class="dm-empty"><div class="big">How can I help today?</div>'
+                    'Ask about leave, pay, advances, medical rules and more,<br>'
+                    'or pick a quick question from the sidebar.</div>', unsafe_allow_html=True)
+
+    # History entries are (role, msg, error_or_None, meta_or_None).
+    for entry in st.session_state.history:
+        role, msg = entry[0], entry[1]
+        err  = entry[2] if len(entry) > 2 else None
+        meta = entry[3] if len(entry) > 3 else None
+        with st.chat_message(role, avatar=":material/train:" if role == "assistant" else ":material/person:"):
+            if role == "user":
+                st.markdown('<span class="dm-u"></span>', unsafe_allow_html=True)
+            st.markdown(msg)
             if err:
-                st.error(err)
+                st.warning(err)
+            if meta:
+                st.markdown(source_html(meta), unsafe_allow_html=True)
+
+    query = st.chat_input("Ask about leave, pay, advances…")
+
+    if st.session_state.pending and not query:
+        query = st.session_state.pending
+        st.session_state.pending = None
+
+    if query:
+        st.session_state.pending = None
+        with st.chat_message("user", avatar=":material/person:"):
+            st.markdown('<span class="dm-u"></span>', unsafe_allow_html=True)
+            st.markdown(query)
+        with st.chat_message("assistant", avatar=":material/train:"):
+            with st.spinner("Searching HR Compendium..."):
+                t0 = time.time()
+                answer, score, chaps, cands, gemini_err = search(query, models, k=4, ce=ce)
+                elapsed = round(time.time()-t0, 2)
+            st.markdown(answer)
+            if gemini_err:
+                st.warning(gemini_err)
+            meta = {"labels": [], "elapsed": elapsed}
+            if chaps:
+                for c in chaps:
+                    page_ref = ""
+                    for chunk, ch2, _ in cands:
+                        if ch2 == c:
+                            pm = re.search(rf'\b{re.escape(c)}-(\d+)\b', str(chunk))
+                            if pm: page_ref = f" · Page {c}-{pm.group(1)}"; break
+                    meta["labels"].append(f"Ch {c} · {CHAPTERS.get(c,'')}{page_ref}")
+            elif score is None:
+                meta["labels"].append("HR Compendium 2025 — Foreword"); meta["elapsed"] = None
             else:
-                try:
-                    test = client.models.generate_content(model=GEMINI_MODEL, contents="Say OK")
-                    st.success(f"Success: {getattr(test, 'text', test)!r}")
-                except Exception as e:
-                    st.error(f"{type(e).__name__}: {e}")
-                    st.code(traceback.format_exc())
+                meta["note"] = "💬 General knowledge"
+            st.markdown(source_html(meta), unsafe_allow_html=True)
+        st.session_state.history.append(("user", query, None, None))
+        st.session_state.history.append(("assistant", answer, gemini_err, meta))
+        st.rerun()
 
-if models is None:
-    st.error("Missing .pkl files. Place all 4 next to app.py and restart."); st.stop()
+    footer()
 
-if "history" not in st.session_state: st.session_state.history = []
-if "pending" not in st.session_state: st.session_state.pending = None
-
-st.title("DMRC HR Assistant")
-st.caption("Ask questions about DMRC HR policies, leave, pay, advances, and more.")
-
-# History entries are (role, msg, error_or_None) so warnings survive st.rerun().
-for entry in st.session_state.history:
-    role, msg = entry[0], entry[1]
-    err = entry[2] if len(entry) > 2 else None
-    with st.chat_message(role):
-        st.write(msg)
-        if err:
-            st.warning(err)
-
-query = st.chat_input("Example: How many days of casual leave am I entitled to?")
-
-if st.session_state.pending and not query:
-    query = st.session_state.pending
-    st.session_state.pending = None
-
-if query:
-    st.session_state.pending = None
-    st.chat_message("user").write(query)
-    with st.chat_message("assistant"):
-        with st.spinner("Searching HR Compendium..."):
-            t0 = time.time()
-            answer, score, chaps, cands, gemini_err = search(query, models, k=4, ce=ce)
-            elapsed = round(time.time()-t0, 2)
-        st.write(answer)
-        if gemini_err:
-            st.warning(gemini_err)
-        if chaps:
-            labels = []
-            for c in chaps:
-                page_ref = ""
-                for chunk, ch2, _ in cands:
-                    if ch2 == c:
-                        pm = re.search(rf'\b{re.escape(c)}-(\d+)\b', str(chunk))
-                        if pm: page_ref = f" (Page {c}-{pm.group(1)})"; break
-                labels.append(f"Chapter {c}: {CHAPTERS.get(c,'')}{page_ref}")
-            st.caption("📖 Source: " + "  |  ".join(labels) + f"  •  {elapsed}s")
-        elif score is None:
-            st.caption("📖 Source: HR Compendium 2025 — Foreword")
-        else:
-            st.caption(f"💬 General knowledge  •  {elapsed}s")
-    st.session_state.history.append(("user", query, None))
-    st.session_state.history.append(("assistant", answer, gemini_err))
-    st.rerun()
-    
+if st.session_state.page == "chat":
+    chat_page()
+else:
+    landing_page()

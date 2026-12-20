@@ -13,3 +13,4 @@ tqdm
 torch
 faiss-cpu
 gdown
+groq
