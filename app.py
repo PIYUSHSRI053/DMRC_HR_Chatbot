@@ -529,6 +529,16 @@ def source_html(meta):
 
 # ── Landing page ──────────────────────────────────────────────────────────────
 def landing_page():
+    # Landing page uses the full screen width and ends right at the footer.
+    st.markdown("""<style>
+.block-container,[data-testid="stMainBlockContainer"]{max-width:1240px!important;padding:1.5rem 2.5rem 0!important;}
+[data-testid="stMain"],.stMain,section.main{padding-bottom:0!important;}
+.dm-hero{padding:56px 8px 24px;}
+.dm-hero h1{max-width:820px;font-size:44px;}
+.dm-hero p{max-width:640px;font-size:18px;}
+.dm-footer{margin-bottom:0;padding-bottom:20px;}
+@media (max-width:640px){.block-container,[data-testid="stMainBlockContainer"]{padding:1rem 1rem 0!important;}.dm-hero h1{font-size:28px;}}
+</style>""", unsafe_allow_html=True)
     st.markdown("""
 <div class="dm-nav">
   <div class="dm-brand"><span class="dm-logo">🚇</span>DMRC HR Assistant</div>
