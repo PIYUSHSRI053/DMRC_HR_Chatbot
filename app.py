@@ -438,7 +438,8 @@ MORE_TOPICS = [
 
 st.markdown("""
 <style>
-:root{--p:#185FA5;--pd:#0C447C;--pl:#E6F1FB;--bg:#FFFDF8;--bg2:#F7F3EA;--tx:#1A1A1A;--tx2:#5E5E5E;--bd:#E8E1D2;}
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap");
+:root{--hf:"Plus Jakarta Sans","Source Sans Pro",sans-serif;--p:#185FA5;--pd:#0C447C;--pl:#E6F1FB;--bg:#FFFDF8;--bg2:#F7F3EA;--tx:#1A1A1A;--tx2:#5E5E5E;--bd:#E8E1D2;}
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"]{visibility:hidden;height:0;}
 header[data-testid="stHeader"]{background:transparent;}
 .stApp{background:var(--bg);color:var(--tx);}
@@ -447,18 +448,20 @@ header[data-testid="stHeader"]{background:transparent;}
 
 /* landing */
 .dm-nav{display:flex;align-items:center;justify-content:space-between;padding:4px 0 14px;border-bottom:1px solid var(--bd);margin-bottom:8px;}
-.dm-brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px;color:var(--tx);}
-.dm-logo{width:34px;height:34px;border-radius:9px;background:var(--pl);color:var(--pd);display:flex;align-items:center;justify-content:center;font-size:18px;}
-.dm-links a{color:var(--tx2)!important;text-decoration:none;font-size:14px;margin-left:20px;}
+.dm-brand{display:flex;align-items:center;gap:12px;font-family:var(--hf);font-weight:700;font-size:17px;color:var(--tx);letter-spacing:-0.01em;}
+.dm-brand small{display:block;font-family:"Source Sans Pro",sans-serif;font-weight:400;font-size:13px;color:var(--tx2);letter-spacing:0;margin-top:-2px;}
+.dm-logo{width:34px;height:34px;border-radius:10px;background:var(--p);color:#fff;display:flex;align-items:center;justify-content:center;flex:none;}
+.dm-links a{color:var(--tx2)!important;text-decoration:none;font-family:var(--hf);font-weight:500;font-size:14px;margin-left:20px;padding:6px 2px;border-bottom:2px solid transparent;}
+.dm-links a:hover{border-bottom-color:var(--p);}
 .dm-links a:hover{color:var(--p)!important;}
 .dm-hero{text-align:center;padding:44px 8px 18px;}
 .dm-badge{display:inline-block;font-size:13px;background:var(--pl);color:var(--pd);padding:5px 12px;border-radius:999px;}
-.dm-hero h1{font-size:38px;line-height:1.2;font-weight:600;color:var(--tx);margin:18px auto 12px;max-width:640px;padding:0;}
+.dm-hero h1{font-family:var(--hf);letter-spacing:-0.02em;font-size:38px;line-height:1.2;font-weight:700;color:var(--tx);margin:18px auto 12px;max-width:640px;padding:0;}
 .dm-hero p{font-size:17px;line-height:1.65;color:var(--tx2);max-width:540px;margin:0 auto;}
 .dm-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:30px 0 8px;}
 .dm-card{background:var(--bg2);border:1px solid var(--bd);border-radius:12px;padding:16px 18px;}
 .dm-card .ic{font-size:22px;color:var(--p);}
-.dm-card .t{font-weight:600;font-size:15px;margin-top:6px;color:var(--tx);}
+.dm-card .t{font-family:var(--hf);font-weight:700;font-size:15px;margin-top:6px;color:var(--tx);}
 .dm-card .s{font-size:13.5px;color:var(--tx2);margin-top:2px;}
 .dm-label{font-size:13px;color:var(--tx2);margin:26px 0 8px;}
 .dm-about{background:var(--bg2);border:1px solid var(--bd);border-radius:12px;padding:16px 18px;font-size:14.5px;line-height:1.65;color:var(--tx2);margin-top:28px;}
@@ -476,7 +479,7 @@ header[data-testid="stHeader"]{background:transparent;}
 
 /* chat */
 .dm-chathead{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--bd);padding:2px 0 12px;margin-bottom:10px;}
-.dm-chathead .t{font-weight:600;font-size:18px;color:var(--tx);}
+.dm-chathead .t{font-family:var(--hf);font-weight:700;font-size:18px;color:var(--tx);}
 .dm-online{font-size:13px;color:#0F6E56;display:flex;align-items:center;gap:6px;}
 .dm-online:before{content:"";width:8px;height:8px;border-radius:50%;background:#1D9E75;display:inline-block;}
 .dm-empty{text-align:center;color:var(--tx2);padding:48px 10px 24px;font-size:15px;}
@@ -497,7 +500,7 @@ header[data-testid="stHeader"]{background:transparent;}
 .st-key-quick .stButton>button:hover{background:var(--pl);color:var(--pd);}
 .dm-u{display:none;}
 [data-testid="stElementContainer"]:has(.dm-u){display:none;}
-.dm-side-brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:16px;margin-bottom:6px;color:var(--tx);}
+.dm-side-brand{display:flex;align-items:center;gap:10px;font-family:var(--hf);font-weight:700;font-size:16px;margin-bottom:6px;color:var(--tx);}
 .dm-side-label{font-size:13px;color:var(--tx2);margin:14px 0 4px;}
 </style>
 """, unsafe_allow_html=True)
@@ -534,8 +537,11 @@ def landing_page():
 .block-container,[data-testid="stMainBlockContainer"]{max-width:100%!important;padding:1.25rem 5vw 0!important;}
 [data-testid="stMain"],.stMain,section.main{padding-bottom:0!important;}
 .dm-nav{padding:6px 0 16px;}
-.dm-brand{font-size:19px;}
-.dm-links a{font-size:15px;margin-left:28px;}
+.dm-nav{padding:10px 0 20px;}
+.dm-brand{font-size:24px;}
+.dm-logo{width:48px;height:48px;border-radius:13px;}
+.dm-logo svg{width:26px;height:26px;}
+.dm-links a{font-size:17px;margin-left:36px;}
 .dm-hero{padding:9vh 8px 5vh;}
 .dm-badge{font-size:14px;padding:6px 14px;}
 .dm-hero h1{max-width:1000px;font-size:clamp(34px,4vw,60px);line-height:1.1;}
@@ -557,7 +563,7 @@ def landing_page():
 </style>""", unsafe_allow_html=True)
     st.markdown("""
 <div class="dm-nav">
-  <div class="dm-brand"><span class="dm-logo">🚇</span>DMRC HR Assistant</div>
+  <div class="dm-brand"><span class="dm-logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14"/><path d="M9 21l-2-4"/><path d="M15 21l2-4"/><circle cx="9" cy="14" r="0.6" fill="currentColor"/><circle cx="15" cy="14" r="0.6" fill="currentColor"/></svg></span><span>DMRC HR Assistant<small>Delhi Metro Rail Corporation</small></span></div>
   <div class="dm-links"><a href="#features">Features</a><a href="#topics">Topics</a><a href="#about">About</a></div>
 </div>
 <div class="dm-hero">
@@ -607,7 +613,7 @@ def chat_page():
         st.error("Missing .pkl files. Place all 4 next to app.py and restart."); st.stop()
 
     with st.sidebar:
-        st.markdown('<div class="dm-side-brand">🚇 DMRC HR</div>', unsafe_allow_html=True)
+        st.markdown('<div class="dm-side-brand"><span class="dm-logo" style="width:32px;height:32px;border-radius:9px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14"/><path d="M9 21l-2-4"/><path d="M15 21l2-4"/><circle cx="9" cy="14" r="0.6" fill="currentColor"/><circle cx="15" cy="14" r="0.6" fill="currentColor"/></svg></span>DMRC HR</div>', unsafe_allow_html=True)
         if st.button("＋  New chat", use_container_width=True):
             st.session_state.history = []; st.rerun()
         st.markdown('<div class="dm-side-label">Quick questions</div>', unsafe_allow_html=True)
